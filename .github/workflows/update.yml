@@ -1,8 +1,14 @@
 name: Chan Radar daily
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'probe = test two stocks; full = scan and publish'
+        type: choice
+        options: [probe, full]
+        default: probe
   schedule:
-    - cron: '25 8 * * 1-5'
+    - cron: '25 10 * * 1-5'
 permissions:
   contents: read
   pages: write
@@ -14,6 +20,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 330
+    env:
+      SCAN_MODE: ${{ github.event_name == 'schedule' && 'full' || inputs.mode }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,10 +30,13 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python scan.py
       - uses: actions/configure-pages@v5
+        if: env.SCAN_MODE == 'full'
       - uses: actions/upload-pages-artifact@v4
+        if: env.SCAN_MODE == 'full'
         with:
           path: site
   deploy:
+    if: github.event_name == 'schedule' || inputs.mode == 'full'
     needs: build
     runs-on: ubuntu-latest
     environment:
