@@ -22,7 +22,7 @@ def board_pool():
             frames=[]
             for kind in ['industry','concept']:
                 if source=='THS':
-                    d=r.call(getattr(r.ak,'stock_fund_flow_'+kind),symbol='即时')
+                    d=r.call(getattr(r.ak,'stock_fund_flow_'+kind+'_ths'),symbol='即时')
                     name=next(c for c in ['行业','概念','板块','板块名称'] if c in d.columns)
                     d=d.assign(heat=pd.to_numeric(d['流入资金'],errors='coerce').abs()+pd.to_numeric(d['流出资金'],errors='coerce').abs())
                     d=d.rename(columns={name:'name'}); d['code']=d.name
