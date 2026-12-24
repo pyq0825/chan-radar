@@ -63,19 +63,18 @@ def boards(source,items):
 def main():
     import time
 
-for attempt in range(3):
-    try:
-        pool = stock_pool()
-        break
-    except Exception as e:
-        print(f"STOCK_POOL_RETRY {attempt + 1}/3: {e}")
-        if attempt == 2:
-            raise
-        time.sleep(30 * (attempt + 1))
+    for attempt in range(3):
+        try:
+            pool = stock_pool()
+            break
+        except Exception as e:
+            print(f"STOCK_POOL_RETRY {attempt + 1}/3: {e}")
+            if attempt == 2:
+                raise
+            time.sleep(30 * (attempt + 1))
 
-source, items = board_pool()
-
-    r.pool=lambda:pool
+    source, items = board_pool()
+    r.pool = lambda: pool
     if r.MODE=='probe':
         items=[next(m for m in items if m['kind']==k) for k in ['industry','concept'] if any(m['kind']==k for m in items)]
     with ThreadPoolExecutor(max_workers=2) as ex:
