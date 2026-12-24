@@ -1,27 +1,28 @@
 name: Chan Radar daily
 on:
+  schedule:
+    - cron: '25 10 * * 1-5'
   workflow_dispatch:
     inputs:
       mode:
-        description: 'probe = test ranking and data; full = scan and publish'
         type: choice
         options: [probe, full]
         default: probe
-  schedule:
-    - cron: '25 10 * * 1-5'
+      top_n:
+        type: choice
+        options: ['100', '200', '500', '1000', '2000']
+        default: '500'
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency:
-  group: chan-pages
+  group: chan-radar
   cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 330
-    env:
-      SCAN_MODE: ${{ github.event_name == 'schedule' && 'full' || inputs.mode }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,15 +30,28 @@ jobs:
           python-version: '3.11'
           cache: pip
       - run: pip install -r requirements.txt
-      - run: python fast_scan.py
+      - uses: actions/cache/restore@v4
+        with:
+          path: history_cache
+          key: radar-v13-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: radar-v13-
+      - run: python radar_v13.py
+        env:
+          MODE: ${{ inputs.mode || 'full' }}
+          TOP_N: ${{ inputs.top_n || vars.TOP_N || '500' }}
+      - uses: actions/cache/save@v4
+        if: ${{ always() && !cancelled() }}
+        with:
+          path: history_cache
+          key: radar-v13-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/configure-pages@v5
-        if: env.SCAN_MODE == 'full'
+        if: inputs.mode != 'probe'
       - uses: actions/upload-pages-artifact@v4
-        if: env.SCAN_MODE == 'full'
+        if: inputs.mode != 'probe'
         with:
           path: site
   deploy:
-    if: github.event_name == 'schedule' || inputs.mode == 'full'
+    if: inputs.mode != 'probe'
     needs: build
     runs-on: ubuntu-latest
     environment:
