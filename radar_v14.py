@@ -61,7 +61,20 @@ def boards(source,items):
     return rows,reports,memberships
 
 def main():
-    pool=stock_pool(); source,items=board_pool()
+    import time
+
+for attempt in range(3):
+    try:
+        pool = stock_pool()
+        break
+    except Exception as e:
+        print(f"STOCK_POOL_RETRY {attempt + 1}/3: {e}")
+        if attempt == 2:
+            raise
+        time.sleep(30 * (attempt + 1))
+
+source, items = board_pool()
+
     r.pool=lambda:pool
     if r.MODE=='probe':
         items=[next(m for m in items if m['kind']==k) for k in ['industry','concept'] if any(m['kind']==k for m in items)]
