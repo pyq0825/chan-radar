@@ -1,0 +1,335 @@
+name: Chan Radar 30min Probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install akshare baostock pandas
+
+      - name: Test 30 minute data
+        run: |
+          python -u <<'PY'
+          import akshare as ak
+          import baostock as bs
+          import pandas as pd
+          import datetime as dt
+          import time
+          from zoneinfo import ZoneInfo
+
+          stocks = [
+              "000603",
+              "002239",
+              "002432",
+              "600895",
+              "603080",
+              "300488"
+          ]
+
+          now = dt.datetime.now(
+              ZoneInfo("Asia/Shanghai")
+          ).replace(tzinfo=None)
+
+          today = now.date()
+          start = today - dt.timedelta(days=65)
+
+          slots = {
+              "10:00", "10:30",
+              "11:00", "11:30",
+              "13:30", "14:00",
+              "14:30", "15:00"
+          }
+
+          results = []
+          expected = None
+
+          print("AKSHARE_VERSION", ak.__version__)
+          print("TEST_TIME", now)
+          print("START_DATE", start)
+
+          def check(source, code, df, elapsed):
+              df = df.rename(columns={
+                  "时间": "time",
+                  "day": "time",
+                  "开盘": "open",
+                  "最高": "high",
+                  "最低": "low",
+                  "收盘": "close",
+                  "成交量": "volume"
+              })
+
+              cols = [
+                  "open", "high", "low",
+                  "close", "volume"
+              ]
+
+              df["time"] = pd.to_datetime(
+                  df["time"], errors="coerce"
+              )
+
+              for col in cols:
+                  df[col] = pd.to_numeric(
+                      df[col], errors="coerce"
+                  )
+
+              df = df[df["time"] <= now].copy()
+              duplicate = df["time"].duplicated().sum()
+
+              invalid = (
+                  df[cols].isna().any(axis=1)
+                  | (df["open"] <= 0)
+                  | (df["close"] <= 0)
+                  | (df["low"] <= 0)
+                  | (df["volume"] < 0)
+                  | (df["high"] <
+                     df[["open", "close"]].max(axis=1))
+                  | (df["low"] >
+                     df[["open", "close"]].min(axis=1))
+              ).sum()
+
+              df = df.dropna(
+                  subset=["time"] + cols
+              ).sort_values("time")
+
+              df = df[
+                  df["time"].dt.date >= start
+              ]
+
+              if df.empty:
+                  raise ValueError("Empty data")
+
+              valid_slots = df["time"].dt.strftime(
+                  "%H:%M"
+              ).isin(slots)
+
+              wrong_slots = int((~valid_slots).sum())
+
+              df = df[valid_slots]
+              if df.empty:
+                  raise ValueError("No valid 30min bars")
+
+              counts = df.groupby(
+                  df["time"].dt.date
+              ).size()
+
+              full_days = int((counts == 8).sum())
+
+              first = df["time"].iloc[0]
+              last = df["time"].iloc[-1]
+
+              fresh = (
+                  expected is not None
+                  and last.date() >= expected
+                  and (
+                      last.date() > expected
+                      or last.strftime("%H:%M") == "15:00"
+                  )
+              )
+
+              passed = (
+                  len(df) >= 160
+                  and full_days >= 20
+                  and duplicate == 0
+                  and invalid == 0
+                  and wrong_slots == 0
+                  and fresh
+              )
+
+              status = "PASS" if passed else "CHECK"
+
+              print(
+                  "DATA_" + status,
+                  "source=", source,
+                  "code=", code,
+                  "rows=", len(df),
+                  "full_days=", full_days,
+                  "first=", first,
+                  "last=", last,
+                  "last_close=", df["close"].iloc[-1],
+                  "duplicates=", duplicate,
+                  "invalid=", invalid,
+                  "wrong_slots=", wrong_slots,
+                  "fresh=", fresh,
+                  "seconds=", round(elapsed, 2)
+              )
+
+              results.append(
+                  [source, code, status]
+              )
+
+          def test(source, code, func):
+              begin = time.monotonic()
+              try:
+                  df = func()
+                  check(
+                      source, code, df,
+                      time.monotonic() - begin
+                  )
+              except Exception as e:
+                  print(
+                      "DATA_FAIL",
+                      source, code,
+                      type(e).__name__, str(e)
+                  )
+                  results.append(
+                      [source, code, "FAIL"]
+                  )
+
+          def bao_data(code):
+              prefix = "sh." if code.startswith(
+                  "6"
+              ) else "sz."
+
+              rs = bs.query_history_k_data_plus(
+                  prefix + code,
+                  "date,time,open,high,low,close,volume",
+                  start_date=str(start),
+                  end_date=str(today),
+                  frequency="30",
+                  adjustflag="2"
+              )
+
+              if rs.error_code != "0":
+                  raise RuntimeError(rs.error_msg)
+
+              rows = []
+              while rs.next():
+                  rows.append(rs.get_row_data())
+
+              df = pd.DataFrame(
+                  rows, columns=rs.fields
+              )
+
+              df["time"] = pd.to_datetime(
+                  df["time"].str[:14],
+                  format="%Y%m%d%H%M%S"
+              )
+
+              return df
+
+          def sina_data(code):
+              symbol = (
+                  "sh" if code.startswith("6")
+                  else "sz"
+              ) + code
+
+              fn = None
+              for name in [
+                  "stock_zh_a_minute_sina",
+                  "stock_zh_a_minute"
+              ]:
+                  try:
+                      fn = getattr(ak, name)
+                      break
+                  except AttributeError:
+                      continue
+
+              if fn is None:
+                  raise RuntimeError(
+                      "Sina minute API unavailable"
+                  )
+
+              return fn(
+                  symbol=symbol,
+                  period="30",
+                  adjust="qfq"
+              )
+
+          def em_data(code):
+              return ak.stock_zh_a_hist_min_em(
+                  symbol=code,
+                  start_date=str(start) + " 09:30:00",
+                  end_date=str(today) + " 15:00:00",
+                  period="30",
+                  adjust="qfq"
+              )
+
+          login = bs.login()
+
+          if login.error_code == "0":
+              try:
+                  cutoff = (
+                      today if now.hour >= 18
+                      else today - dt.timedelta(days=1)
+                  )
+
+                  cal = bs.query_trade_dates(
+                      start_date=str(
+                          today - dt.timedelta(days=20)
+                      ),
+                      end_date=str(cutoff)
+                  )
+
+                  days = []
+                  while cal.next():
+                      row = cal.get_row_data()
+                      if row[1] == "1":
+                          days.append(
+                              dt.date.fromisoformat(row[0])
+                          )
+
+                  if days:
+                      expected = max(days)
+
+                  print("EXPECTED_TRADE_DATE", expected)
+
+                  for code in stocks:
+                      test(
+                          "BAOSTOCK", code,
+                          lambda: bao_data(code)
+                      )
+                      time.sleep(1)
+              finally:
+                  bs.logout()
+          else:
+              print("BAOSTOCK_LOGIN_FAIL", login.error_msg)
+              for code in stocks:
+                  results.append(
+                      ["BAOSTOCK", code, "FAIL"]
+                  )
+
+          for code in stocks:
+              test(
+                  "SINA", code,
+                  lambda: sina_data(code)
+              )
+              time.sleep(2)
+
+          for code in stocks:
+              test(
+                  "EASTMONEY", code,
+                  lambda: em_data(code)
+              )
+              time.sleep(2)
+
+          print("\n======= PROBE SUMMARY =======")
+
+          summary = pd.DataFrame(
+              results,
+              columns=["source", "code", "status"]
+          )
+
+          print(summary.to_string(index=False))
+
+          print(
+              summary.groupby(
+                  ["source", "status"]
+              ).size().to_string()
+          )
+
+          print("======= PROBE FINISHED =======")
+          PY
