@@ -8,10 +8,6 @@ on:
         type: choice
         options: [probe, full]
         default: probe
-      target:
-        type: choice
-        options: [all, stock, boards, industry, concept]
-        default: stock
       top_n:
         type: choice
         options: ['100', '200', '500', '1000', '2000']
@@ -41,26 +37,27 @@ jobs:
           path: history_cache
           key: radar-v13-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: radar-v13-
-      - run: python radar_v17.py
+      - run: python radar_v18.py
         env:
           MODE: ${{ inputs.mode || 'full' }}
-          TARGET: ${{ inputs.target || 'all' }}
+          TARGET: stock
           TOP_N: ${{ inputs.top_n || vars.TOP_N || '500' }}
       - uses: actions/cache/save@v4
         if: ${{ always() && !cancelled() }}
         with:
           path: history_cache
           key: radar-v13-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Save successful groups
+      - name: Save results
         if: inputs.mode != 'probe'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add site/data.json
+          git add site/data.json site/signals_v18.json
           if ! git diff --cached --quiet; then
             git commit -m 'Update radar data'
             git push origin HEAD:main
           fi
+          python patch_v18.py
       - uses: actions/configure-pages@v5
         if: inputs.mode != 'probe'
       - uses: actions/upload-pages-artifact@v4
