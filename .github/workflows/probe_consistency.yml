@@ -1,0 +1,316 @@
+name: Chan Radar Data Consistency
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  consistency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install baostock pandas
+
+      - name: Check daily and 30min consistency
+        run: |
+          python -u <<'PY'
+          import baostock as bs
+          import pandas as pd
+          import datetime as dt
+          from zoneinfo import ZoneInfo
+
+          stocks = [
+              "sz.000603",
+              "sz.002239",
+              "sz.002432",
+              "sh.600895",
+              "sh.603080",
+              "sz.300488"
+          ]
+
+          now = dt.datetime.now(
+              ZoneInfo("Asia/Shanghai")
+          )
+
+          end = now.date()
+
+          if now.hour < 18:
+              end -= dt.timedelta(days=1)
+
+          start = end - dt.timedelta(days=65)
+
+          tolerance = 0.01
+
+          slots = {
+              "100000", "103000",
+              "110000", "113000",
+              "133000", "140000",
+              "143000", "150000"
+          }
+
+          def fetch(code, frequency):
+              fields = "date,open,high,low,close,volume"
+
+              if frequency == "30":
+                  fields = "date,time,open,high,low,close,volume"
+
+              rs = bs.query_history_k_data_plus(
+                  code,
+                  fields,
+                  start_date=str(start),
+                  end_date=str(end),
+                  frequency=frequency,
+                  adjustflag="2"
+              )
+
+              if rs.error_code != "0":
+                  raise RuntimeError(rs.error_msg)
+
+              rows = []
+
+              while rs.next():
+                  rows.append(rs.get_row_data())
+
+              if rs.error_code != "0":
+                  raise RuntimeError(rs.error_msg)
+
+              df = pd.DataFrame(
+                  rows, columns=rs.fields
+              )
+
+              if df.empty:
+                  raise ValueError("Empty data")
+
+              cols = [
+                  "open", "high", "low",
+                  "close", "volume"
+              ]
+
+              for c in cols:
+                  df[c] = pd.to_numeric(
+                      df[c], errors="coerce"
+                  )
+
+              if df[cols].isna().any().any():
+                  raise ValueError("Invalid numeric data")
+
+              if (
+                  (df[["open", "high", "low", "close"]] <= 0).any().any()
+                  or (df["high"] < df[["open", "close"]].max(axis=1)).any()
+                  or (df["low"] > df[["open", "close"]].min(axis=1)).any()
+                  or (df["volume"] < 0).any()
+              ):
+                  raise ValueError("Invalid OHLCV data")
+
+              return df
+
+          lg = bs.login()
+
+          if lg.error_code != "0":
+              raise RuntimeError(lg.error_msg)
+
+          results = []
+
+          try:
+              cal = bs.query_trade_dates(
+                  start_date=str(start),
+                  end_date=str(end)
+              )
+
+              if cal.error_code != "0":
+                  raise RuntimeError(cal.error_msg)
+
+              trading_days = []
+
+              while cal.next():
+                  row = cal.get_row_data()
+                  if row[1] == "1":
+                      trading_days.append(row[0])
+
+              expected_days = trading_days[-20:]
+
+              if len(expected_days) != 20:
+                  raise RuntimeError(
+                      "Insufficient trading calendar"
+                  )
+
+              print("EXPECTED_DAYS", expected_days)
+              print("PRICE_TOLERANCE", tolerance)
+
+              for code in stocks:
+                  print("\n======= STOCK", code, "=======")
+
+                  try:
+                      daily = fetch(code, "d")
+                      minute = fetch(code, "30")
+
+                      daily = daily[
+                          daily["date"].isin(expected_days)
+                      ].copy()
+
+                      minute = minute[
+                          minute["date"].isin(expected_days)
+                      ].copy()
+
+                      if daily["date"].duplicated().any():
+                          raise ValueError(
+                              "Duplicate daily dates"
+                          )
+
+                      if minute["time"].duplicated().any():
+                          raise ValueError(
+                              "Duplicate minute timestamps"
+                          )
+
+                      minute = minute.sort_values("time")
+
+                      minute["slot"] = minute[
+                          "time"
+                      ].str[8:14]
+
+                      complete_days = []
+
+                      for date, group in minute.groupby("date"):
+                          if (
+                              len(group) == 8
+                              and set(group["slot"]) == slots
+                          ):
+                              complete_days.append(date)
+
+                      minute = minute[
+                          minute["date"].isin(complete_days)
+                      ]
+
+                      aggregated = minute.groupby(
+                          "date"
+                      ).agg(
+                          open=("open", "first"),
+                          high=("high", "max"),
+                          low=("low", "min"),
+                          close=("close", "last"),
+                          volume=("volume", "sum")
+                      ).reset_index()
+
+                      merged = daily.merge(
+                          aggregated,
+                          on="date",
+                          suffixes=("_daily", "_30min")
+                      )
+
+                      price_ok = True
+
+                      for col in [
+                          "open", "high",
+                          "low", "close"
+                      ]:
+                          diff = (
+                              merged[col + "_daily"]
+                              - merged[col + "_30min"]
+                          ).abs()
+
+                          merged[col + "_diff"] = diff
+
+                          if (diff > tolerance + 1e-9).any():
+                              price_ok = False
+
+                          print(
+                              "MAX_DIFF",
+                              col,
+                              diff.max()
+                          )
+
+                      merged["volume_diff_pct"] = (
+                          (
+                              merged["volume_daily"]
+                              - merged["volume_30min"]
+                          ).abs()
+                          / merged["volume_daily"].clip(lower=1)
+                          * 100
+                      )
+
+                      print("COMPARED_DAYS", len(merged))
+                      print(
+                          "MISSING_DAYS",
+                          sorted(
+                              set(expected_days)
+                              - set(merged["date"])
+                          )
+                      )
+
+                      print(
+                          "MAX_VOLUME_DIFF_PCT",
+                          merged["volume_diff_pct"].max()
+                      )
+
+                      print(
+                          merged[[
+                              "date",
+                              "close_daily",
+                              "close_30min",
+                              "close_diff",
+                              "volume_diff_pct"
+                          ]].tail(5).to_string(index=False)
+                      )
+
+                      coverage_ok = (
+                          set(merged["date"])
+                          == set(expected_days)
+                      )
+
+                      volume_ok = (
+                          not merged.empty
+                          and (
+                              merged["volume_diff_pct"] <= 1
+                          ).all()
+                      )
+
+                      if coverage_ok and price_ok and volume_ok:
+                          status = "PASS"
+                      else:
+                          status = "CHECK"
+
+                      print("CONSISTENCY_" + status, code)
+
+                      results.append(
+                          [code, len(merged), status]
+                      )
+
+                  except Exception as e:
+                      print("CONSISTENCY_FAIL", code, str(e))
+                      results.append([code, 0, "FAIL"])
+
+          finally:
+              bs.logout()
+
+          print("\n======= CONSISTENCY SUMMARY =======")
+
+          summary = pd.DataFrame(
+              results,
+              columns=["code", "days", "status"]
+          )
+
+          print(summary.to_string(index=False))
+
+          print(
+              summary["status"]
+              .value_counts()
+              .to_string()
+          )
+
+          if len(results) != 6 or any(
+              row[2] != "PASS" for row in results
+          ):
+              raise SystemExit(1)
+
+          print("ALL CONSISTENCY TESTS PASSED")
+          PY
