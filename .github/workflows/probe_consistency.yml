@@ -70,7 +70,7 @@ jobs:
                   start_date=str(start),
                   end_date=str(end),
                   frequency=frequency,
-                  adjustflag="2"
+                  adjustflag="3"
               )
 
               if rs.error_code != "0":
