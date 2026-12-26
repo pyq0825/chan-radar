@@ -1,0 +1,50 @@
+name: Chan Radar V2.4 Research
+on:
+  workflow_dispatch:
+    inputs:
+      replay_days:
+        type: choice
+        options: ['30','60','120']
+        default: '120'
+      replay_end:
+        type: string
+        default: '2026-12-25'
+      pool:
+        type: choice
+        options: [original, holdout]
+        default: original
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - run: python research_v24.py
+        env:
+          REPLAY_DAYS: ${{ inputs.replay_days }}
+          REPLAY_END: ${{ inputs.replay_end }}
+          RESEARCH_POOL: ${{ inputs.pool }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: research
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
