@@ -1,0 +1,74 @@
+name: Chan Radar V2.7.1
+on:
+  schedule:
+    - cron: '25 10 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      top:
+        type: choice
+        options: ['100','200','500','1000','2000']
+        default: '500'
+      cache_mode:
+        type: choice
+        options: [auto, full]
+        default: auto
+      audit:
+        type: choice
+        options: ['0','5','20','2000']
+        default: '5'
+      workers:
+        type: choice
+        options: ['1','2','4']
+        default: '2'
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: .cache_v27
+          key: radar-v27-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: radar-v27-
+      - run: python radar_v271.py
+        env:
+          SCAN_TOP: ${{ inputs.top || vars.RADAR_V271_TOP || '100' }}
+          CACHE_MODE: ${{ inputs.cache_mode || 'auto' }}
+          CACHE_AUDIT: ${{ inputs.audit || '5' }}
+          CHART_WORKERS: ${{ inputs.workers || '2' }}
+          CACHE_RESTORED: ${{ steps.cache.outputs.cache-matched-key || 'none' }}
+      - uses: actions/cache/save@v4
+        with:
+          path: .cache_v27
+          key: radar-v27-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add site
+          if ! git diff --cached --quiet; then git commit -m 'Update V2.7.1 radar'; git pull --rebase; git push; fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: research
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
