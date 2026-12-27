@@ -7,25 +7,33 @@ from engine_v29 import simulate
 from research_v29 import bars
 from engine_v291 import diagnose
 
+def evaluate_compatible(original,r,params,d,m,days,calendar):
+    prevp,prevu=r.PROFILES,r.update
+    r.PROFILES=dict(params,baseline=dict(params['A0']));r.update=update
+    try:
+        x=original(d,m,days,calendar)
+        for key in params:
+            if key not in x['variants'] or key not in x['prefix_audit']:raise RuntimeError('Missing experiment or audit: '+key)
+        return x
+    finally:r.PROFILES=prevp;r.update=prevu
+
 def run():
     import research_v23 as old
     import research_v22 as r
     group=os.getenv('EXPERIMENT_GROUP','structure');params=profiles(group);original=old.evaluate;p=Path('site/research_v23.json');prior=p.read_bytes() if p.exists() else None
     def evaluate(d,m,days,calendar):
-        prevp,prevu=r.PROFILES,r.update;r.PROFILES=params;r.update=update
-        try:x=original(d,m,days,calendar)
-        finally:r.PROFILES=prevp;r.update=prevu
-        db=bars(d,'date');out={}
-        for k,v in x['variants'].items():
-            tracks=v['tracks'];audit=x['prefix_audit'][k];z=diagnose(tracks);z['audit']=audit;z['trades']=[]
+        x=evaluate_compatible(original,r,params,d,m,days,calendar);db=bars(d,'date');out={}
+        for k in params:
+            v=x['variants'][k];tracks=v['tracks'];audit=x['prefix_audit'][k];z=diagnose(tracks);z['audit']=audit;z['trades']=[]
             for t in tracks:
                 if audit and t.get('confirm_time'):
                     a=simulate(db,calendar,t);z['trades'].append(dict(signal=t['signal'],confirm=t['confirm_time'],cost=100*(t['confirm_price']/t['origin']-1),bars=t['bars'],horizons=a['horizons']))
             out[k]=z
-        x['v292']=out;return x
+        x['v292']=out;x['variants']['baseline']=x['variants']['A0'];return x
     old.evaluate=evaluate;os.environ['RESEARCH_POOL']='holdout'
     try:
         old.run();d=json.loads(p.read_text());rows=[];details=[];checks=[]
+        if not d.get('stocks'):raise RuntimeError('No successful stocks; publication blocked. See V20_ERROR logs.')
         for k,pf in params.items():
             zz=[s['v292'][k] for s in d['stocks']];tr=[dict(code=s['code'],profile=k,**t) for s in d['stocks'] for t in s['v292'][k]['trades']];details+=tr
             c=Counter();a=Counter();states=Counter()
