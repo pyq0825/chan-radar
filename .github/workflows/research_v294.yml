@@ -1,0 +1,75 @@
+name: Chan Radar V2.9.4 Research
+'on':
+  workflow_dispatch:
+    inputs:
+      pool_size:
+        type: choice
+        options: ['50','100','200','500']
+        default: '100'
+      replay_days:
+        type: choice
+        options: ['60','120']
+        default: '120'
+      replay_end:
+        type: string
+        default: '2026-12-25'
+      batch_size:
+        type: choice
+        options: ['10','25','50','100']
+        default: '25'
+      retry_errors:
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - run: python -m unittest test_v294 test_v293 test_v293_fast
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache_v294
+          key: v294-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: v294-${{ runner.os }}-
+      - run: python -u research_v294.py
+        env:
+          POOL_SIZE: ${{ inputs.pool_size }}
+          REPLAY_DAYS: ${{ inputs.replay_days }}
+          REPLAY_END: ${{ inputs.replay_end }}
+          BATCH_SIZE: ${{ inputs.batch_size }}
+          RETRY_ERRORS: ${{ inputs.retry_errors }}
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .cache_v294
+          key: v294-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add site/research_v294*
+          if ! git diff --cached --quiet; then git commit -m 'Update V2.9.4 research'; git pull --rebase; git push; fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: research
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
