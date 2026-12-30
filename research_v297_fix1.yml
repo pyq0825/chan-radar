@@ -1,0 +1,188 @@
+import sys
+from pathlib import Path
+
+import pandas as pd
+import research_v297 as base
+
+
+ROOT = Path(__file__).resolve().parent
+
+INDICES = {
+    "000001.SH": "sh.000001",
+    "000300.SH": "sh.000300",
+    "399006.SZ": "sz.399006",
+    "000985.SH": "sh.000985",
+}
+
+INDEX_NAMES = {
+    "000001.SH": "上证指数",
+    "000300.SH": "沪深300",
+    "399006.SZ": "创业板指",
+    "000985.SH": "中证全指",
+}
+
+
+def fetch_csv(code):
+    if code != "000985.SH":
+        return None
+
+    path = ROOT / "data" / "index_000985.csv"
+
+    if not path.exists():
+        return None
+
+    try:
+        df = pd.read_csv(
+            path,
+            encoding="utf-8-sig"
+        )
+    except UnicodeDecodeError:
+        df = pd.read_csv(
+            path,
+            encoding="gb18030"
+        )
+
+    return base.clean(df)
+
+
+def fetch_baostock(code):
+    import baostock as bs
+
+    lg = bs.login()
+
+    if lg.error_code != "0":
+        raise RuntimeError(
+            "BaoStock login failed: "
+            + lg.error_msg
+        )
+
+    try:
+        rs = bs.query_history_k_data_plus(
+            INDICES[code],
+            "date,open,high,low,close",
+            start_date="2024-01-01",
+            end_date="2026-12-25",
+            frequency="d",
+            adjustflag="3",
+        )
+
+        rows = []
+
+        while rs.error_code == "0" and rs.next():
+            rows.append(rs.get_row_data())
+
+        if rs.error_code != "0":
+            raise RuntimeError(rs.error_msg)
+
+        if not rows:
+            raise ValueError(
+                "Empty index history: " + code
+            )
+
+        df = pd.DataFrame(
+            rows,
+            columns=rs.fields
+        )
+
+        return base.clean(df)
+
+    finally:
+        bs.logout()
+
+
+def fetch(code, out):
+    if code not in INDICES:
+        raise ValueError(
+            "Unsupported index: " + code
+        )
+
+    print(
+        "INDEX START",
+        code,
+        INDEX_NAMES[code],
+        flush=True
+    )
+
+    errors = []
+    df = None
+    source = None
+
+    try:
+        df = fetch_baostock(code)
+        source = "BaoStock"
+
+    except Exception as exc:
+        errors.append(str(exc))
+
+        print(
+            "BaoStock failed:",
+            code,
+            str(exc),
+            flush=True
+        )
+
+    if df is None:
+        try:
+            df = fetch_csv(code)
+
+            if df is not None:
+                source = "CSV"
+
+        except Exception as exc:
+            errors.append(str(exc))
+
+    if df is None:
+        raise RuntimeError(
+            code + ": " + "; ".join(errors)
+        )
+
+    df = base.clean(df)
+
+    if len(df) < 120:
+        raise ValueError(
+            code + ": insufficient history"
+        )
+
+    df.to_csv(out, index=False)
+
+    print(
+        "INDEX SUCCESS",
+        code,
+        INDEX_NAMES[code],
+        "source=" + source,
+        "rows=" + str(len(df)),
+        flush=True
+    )
+
+
+def main():
+    # Reuse original V2.9.7 research logic.
+    base.INDICES = INDICES.copy()
+    base.fetch = fetch
+
+    # Ensure child processes use Fix1.
+    base.__file__ = str(
+        Path(__file__).resolve()
+    )
+
+    print(
+        "Chan Radar V2.9.7 Fix1",
+        flush=True
+    )
+
+    for code, name in INDEX_NAMES.items():
+        print(
+            "INDEX",
+            code,
+            name,
+            flush=True
+        )
+
+    base.main()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[1] == "fetch":
+        fetch(sys.argv[2], sys.argv[3])
+    else:
+        main()
