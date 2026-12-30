@@ -1,0 +1,13 @@
+﻿code,period,n,mean,without_best,passed,future_status,decision
+000001.SH,train,2,2.6745161711675514,-1.3674991216806374,False,waiting_for_future_observations,DO_NOT_PROMOTE
+000001.SH,validation,2,0.8224539906365737,-1.9900516917586761,False,waiting_for_future_observations,DO_NOT_PROMOTE
+000001.SH,holdout,1,-1.0765936346568303,,False,waiting_for_future_observations,DO_NOT_PROMOTE
+000300.SH,train,3,1.8407886525569908,0.9769156992840313,False,waiting_for_future_observations,DO_NOT_PROMOTE
+000300.SH,validation,2,1.1058890398664756,-2.5764165753647705,False,waiting_for_future_observations,DO_NOT_PROMOTE
+000300.SH,holdout,3,-1.4722214370508875,-2.0395734801322893,False,waiting_for_future_observations,DO_NOT_PROMOTE
+399006.SZ,train,1,4.4281438535085815,,False,waiting_for_future_observations,DO_NOT_PROMOTE
+399006.SZ,validation,3,2.061277189159498,-1.455045908753988,False,waiting_for_future_observations,DO_NOT_PROMOTE
+399006.SZ,holdout,2,-5.264207458417664,-6.045187086643433,False,waiting_for_future_observations,DO_NOT_PROMOTE
+000985.SH,train,2,-1.2410838580283632,-1.2470655547707874,False,waiting_for_future_observations,DO_NOT_PROMOTE
+000985.SH,validation,1,-0.30954613901370537,,False,waiting_for_future_observations,DO_NOT_PROMOTE
+000985.SH,holdout,1,-2.412112595962468,,False,waiting_for_future_observations,DO_NOT_PROMOTE

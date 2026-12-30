@@ -1,0 +1,23 @@
+{
+  "frozen_on": "2026-12-30",
+  "policy": {
+    "cohort": "filtered",
+    "side": "B",
+    "horizon": 5,
+    "cost_percent": 0.2,
+    "min_per_period": 10,
+    "future_min": 30
+  },
+  "hashes": {
+    "chan_core_v330.py": "e1245ce20163bbc46e96d5eb9c7de1841d3890f7870a4190b129f571cc48c87a",
+    "v330_market.py": "2c4b19afa2e0249f324574d54addce64af6b6c35c1d5722d4a970224102263e6",
+    "backtest_v350.py": "75417dec5e8cd7e3dc46745730ec10afae17c91cf401ca2bd423733ca785ced7",
+    "structure_v370.py": "6f81251ac9ccd63a7d5e3530cb94940c9fa76c409d2dc7b9111550427c18bebc",
+    "quality_v380.py": "2a1f6dcc788b918bdf4ed1b04aac7347cac671813f9526367afdd1c030339e8f",
+    "research_v380.py": "c772e18f35b6789c7fbef50d5cdd0a5847a5df496ebcbee398b62ea675d6a3e5",
+    "gate_v400.py": "531a193d40b12e9a313777f9a99a957559c31647e6185182d6643d3000c4f325",
+    "research_v400.py": "24c1f05d1369bc154ddde9ec0a2fe4e8917304cab84e9a9088e6c956cae2610a"
+  },
+  "source_sha256": "9164b531b42521d0ff51a049c583e0d6eaa85392ce32a4cd48f2ecaef929d9c3",
+  "freeze_id": "4a64c117c61b5ca1dff5fe8dd8276afe7b724a8779d37b62cc875a3456f91f6f"
+}
