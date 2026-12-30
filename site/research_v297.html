@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>缠论雷达 V2.9.7 Fix1</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #101827;
+            color: #e2e8f0;
+            font: 15px system-ui, sans-serif;
+            margin: 16px;
+        }
+
+        h1 {
+            font-size: 26px;
+            margin: 12px 0 20px;
+        }
+
+        h2 {
+            font-size: 19px;
+            margin: 5px 0 16px;
+        }
+
+        a {
+            color: #5eead4;
+        }
+
+        section {
+            overflow: auto;
+            background: #1e293b;
+            padding: 15px;
+            margin: 14px 0;
+            border-radius: 10px;
+        }
+
+        table {
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+
+        td, th {
+            padding: 9px;
+            border-bottom: 1px solid #475569;
+            text-align: right;
+            white-space: nowrap;
+        }
+
+        th {
+            color: #cbd5e1;
+            background: #263449;
+        }
+
+        tbody tr:hover {
+            background: #293950;
+        }
+
+        select, button {
+            padding: 8px 12px;
+            margin: 6px;
+            background: #334155;
+            color: white;
+            border: 1px solid #64748b;
+            border-radius: 5px;
+        }
+
+        button {
+            cursor: pointer;
+        }
+
+        .toolbar {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .status {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 12px 0;
+        }
+
+        .status-card {
+            background: #1e293b;
+            border: 1px solid #475569;
+            border-radius: 8px;
+            padding: 12px;
+            min-width: 175px;
+            flex: 1;
+        }
+
+        .status-name {
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .status-code {
+            color: #94a3b8;
+            font-size: 12px;
+        }
+
+        .status-value {
+            margin-top: 8px;
+            font-size: 13px;
+            overflow-wrap: anywhere;
+        }
+
+        .ok {
+            color: #6ee7b7;
+        }
+
+        .warn {
+            color: #fbbf24;
+        }
+
+        .error {
+            color: #fca5a5;
+        }
+
+        .muted {
+            color: #94a3b8;
+            font-size: 13px;
+            line-height: 1.8;
+        }
+
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 18px;
+            margin: 12px 0;
+            font-size: 13px;
+        }
+
+        .legend-box {
+            display: inline-block;
+            width: 13px;
+            height: 13px;
+            border-radius: 3px;
+            margin-right: 5px;
+        }
+
+        .green {
+            background: #14532d;
+        }
+
+        .red {
+            background: #7f1d1d;
+        }
+
+        .gray {
+            background: #475569;
+        }
+
+        .heat-cell {
+            border: 2px solid #1e293b;
+            min-width: 95px;
+            text-align: center;
+        }
+
+        .heat-mean {
+            font-size: 15px;
+            font-weight: bold;
+        }
+
+        .heat-count {
+            font-size: 11px;
+            color: #cbd5e1;
+            margin-top: 4px;
+        }
+
+        .positive {
+            color: #86efac;
+        }
+
+        .negative {
+            color: #fca5a5;
+        }
+
+        .notice {
+            padding: 12px;
+            background: #263449;
+            border-radius: 6px;
+            line-height: 1.8;
+            margin-top: 10px;
+        }
+
+        @media (max-width: 600px) {
+            body {
+                margin: 10px;
+            }
+
+            h1 {
+                font-size: 21px;
+            }
+
+            section {
+                padding: 10px;
+            }
+
+            td, th {
+                padding: 7px;
+                font-size: 12px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>
+        缠论雷达 V2.9.7 Fix1 · 四大指数市场环境研究
+    </h1>
+
+    <nav>
+        <a href="research_v296.html">V2.9.6</a>
+        |
+        <a href="research_v295.html">V2.9.5</a>
+        |
+        <a href="radar_v281.html">每日看盘</a>
+        |
+        <a href="research_v297.csv" download>下载CSV</a>
+    </nav>
+
+    <p class="muted">
+        仅使用买点确认日前一交易日行情判断市场环境。
+        采用三个时期的共同成熟交易样本，
+        不属于组合回测，也不作为正式交易参数推荐。
+    </p>
+
+    <section>
+
+        <h2>四大指数数据状态</h2>
+
+        <div id="commonInfo">
+            正在加载研究数据……
+        </div>
+
+        <div id="status" class="status"></div>
+
+    </section>
+
+    <div class="toolbar">
+
+        <label for="idx">市场指数：</label>
+
+        <select id="idx">
+
+            <option value="all">
+                全部交易
+            </option>
+
+            <option value="000001.SH">
+                上证指数 000001
+            </option>
+
+            <option value="000300.SH">
+                沪深300 000300
+            </option>
+
+            <option value="399006.SZ">
+                创业板指 399006
+            </option>
+
+            <option value="000985.SH">
+                中证全指 000985
+            </option>
+
+        </select>
+
+        <label for="env">市场环境：</label>
+
+        <select id="env"></select>
+
+        <button id="refresh" type="button">
+            刷新数据
+        </button>
+
+    </div>
+
+    <section>
+
+        <h2>参数敏感性热力图</h2>
+
+        <div class="muted">
+            单元格显示平均净收益和共同成熟交易数量。
+        </div>
+
+        <div class="legend">
+
+            <span>
+                <i class="legend-box green"></i>
+                达到样本门槛且正收益
+            </span>
+
+            <span>
+                <i class="legend-box red"></i>
+                达到样本门槛且非正收益
+            </span>
+
+            <span>
+                <i class="legend-box gray"></i>
+                样本数量不足
+            </span>
+
+        </div>
+
+        <table id="heat"></table>
+
+        <div class="notice muted">
+            样本门槛：总成熟交易数量不少于30笔，
+            且三个时期每期不少于10笔。
+            达到门槛不代表具有统计显著性。
+        </div>
+
+    </section>
+
+    <section>
+
+        <h2>参数稳定性详细统计</h2>
+
+        <table id="detail"></table>
+
+    </section>
+
+    <section>
+
+        <h2>市场环境识别说明</h2>
+
+        <table>
+
+            <thead>
+                <tr>
+                    <th>市场环境</th>
+                    <th>判断依据</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                <tr>
+                    <td>上涨趋势</td>
+                    <td>
+                        收盘价 &gt; MA20 &gt; MA60，
+                        且收盘价高于MA120，
+                        MA60斜率为正
+                    </td>
+                </tr>
+
+                <tr>
+                    <td>下跌趋势</td>
+                    <td>
+                        收盘价 &lt; MA20 &lt; MA60，
+                        且收盘价低于MA120，
+                        MA60斜率为负
+                    </td>
+                </tr>
+
+                <tr>
+                    <td>震荡趋势</td>
+                    <td>不满足上涨或下跌条件</td>
+                </tr>
+
+                <tr>
+                    <td>高波动</td>
+                    <td>
+                        ATR14相对波动率高于
+                        最近60日中位数
+                    </td>
+                </tr>
+
+                <tr>
+                    <td>低波动</td>
+                    <td>
+                        ATR14相对波动率不高于
+                        最近60日中位数
+                    </td>
+                </tr>
+
+                <tr>
+                    <td>未知环境</td>
+                    <td>历史行情缺失或指标不足</td>
+                </tr>
+
+            </tbody>
+
+        </table>
+
+    </section>
+
+<script>
+
+"use strict";
+
+const $ = id => document.getElementById(id);
+
+const INDEX_NAMES = {
+    "all": "全部交易",
+    "000001.SH": "上证指数",
+    "000300.SH": "沪深300",
+    "399006.SZ": "创业板指",
+    "000985.SH": "中证全指"
+};
+
+const STRATEGIES = {
+    "10d": "固定10日",
+    "20d": "固定20日",
+    "S1": "一卖",
+    "S2": "二卖",
+    "profit5": "5%止盈",
+    "profit10": "10%止盈",
+    "profit15": "15%止盈",
+    "ATR2": "2倍ATR14"
+};
+
+const PROFILES = [
+    "A0",
+    "A02",
+    "A03",
+    "A04",
+    "C03",
+    "C06"
+];
+
+const ENV_NAMES = {
+    "all": "全部",
+    "up/high": "上涨高波动",
+    "up/low": "上涨低波动",
+    "range/high": "震荡高波动",
+    "range/low": "震荡低波动",
+    "down/high": "下跌高波动",
+    "down/low": "下跌低波动",
+    "unknown": "未知环境"
+};
+
+const STORAGE_INDEX = "v297_fix1_index";
+const STORAGE_ENV = "v297_fix1_env";
+
+let researchData = null;
+
+
+// ========================================
+// 数值格式化
+// ========================================
+
+function fmt(value) {
+
+    if (
+        value === null ||
+        value === undefined
+    ) {
+        return "—";
+    }
+
+    if (typeof value === "number") {
+
+        if (!Number.isFinite(value)) {
+            return "—";
+        }
+
+        return value.toFixed(2);
+    }
+
+    return String(value);
+}
+
+
+// ========================================
+// 保存筛选条件
+// ========================================
+
+function saveSelection() {
+
+    try {
+
+        localStorage.setItem(
+            STORAGE_INDEX,
+            $("idx").value
+        );
+
+        localStorage.setItem(
+            STORAGE_ENV,
+            $("env").value
+        );
+
+    } catch (error) {
+
+        console.warn(
+            "Selection storage unavailable"
+        );
+    }
+}
+
+
+// ========================================
+// 读取历史筛选条件
+// ========================================
+
+function getSaved(key, fallback) {
+
+    try {
+
+        return localStorage.getItem(key)
+            || fallback;
+
+    } catch (error) {
+
+        return fallback;
+    }
+}
+
+
+// ========================================
+// 市场环境选项
+// ========================================
+
+function renderEnvOptions(preferred = "all") {
+
+    const select = $("env");
+
+    select.replaceChildren();
+
+    const keys = $("idx").value === "all"
+
+        ? ["all"]
+
+        : [
+            "up/high",
+            "up/low",
+            "range/high",
+            "range/low",
+            "down/high",
+            "down/low",
+            "unknown"
+        ];
+
+    for (const key of keys) {
+
+        select.add(
+            new Option(
+                ENV_NAMES[key],
+                key
+            )
+        );
+    }
+
+    if (keys.includes(preferred)) {
+
+        select.value = preferred;
+
+    } else {
+
+        select.value = keys[0];
+    }
+}
+
+
+// ========================================
+// 指数数据状态
+// ========================================
+
+function renderStatus() {
+
+    const container = $("status");
+
+    container.replaceChildren();
+
+    const status = researchData.status || {};
+
+    $("commonInfo").textContent =
+        "三个历史时期共同有效股票："
+        + (researchData.common ?? "未知")
+        + " 只";
+
+    const codes = [
+        "000001.SH",
+        "000300.SH",
+        "399006.SZ",
+        "000985.SH"
+    ];
+
+    for (const code of codes) {
+
+        const raw = String(
+            status[code] || "unavailable"
+        );
+
+        const card =
+            document.createElement("div");
+
+        card.className = "status-card";
+
+        const name =
+            document.createElement("div");
+
+        name.className = "status-name";
+        name.textContent = INDEX_NAMES[code];
+
+        const symbol =
+            document.createElement("div");
+
+        symbol.className = "status-code";
+        symbol.textContent = code;
+
+        const value =
+            document.createElement("div");
+
+        value.className = "status-value";
+
+        if (raw.startsWith("ok")) {
+
+            value.classList.add("ok");
+            value.textContent = "✓ 行情加载成功";
+
+        } else if (raw.includes("cached")) {
+
+            value.classList.add("warn");
+            value.textContent = "使用历史缓存";
+
+        } else {
+
+            value.classList.add("error");
+            value.textContent = "行情暂不可用";
+        }
+
+        const source =
+            document.createElement("div");
+
+        source.className = "muted";
+        source.textContent = raw;
+
+        card.append(
+            name,
+            symbol,
+            value,
+            source
+        );
+
+        container.appendChild(card);
+    }
+}
+
+
+// ========================================
+// 当前筛选数据
+// ========================================
+
+function filteredRows() {
+
+    if (!researchData) {
+        return [];
+    }
+
+    const index = $("idx").value;
+    const regime = $("env").value;
+
+    return (researchData.summary || [])
+        .filter(row =>
+
+            row.index === index &&
+            row.regime === regime
+
+        );
+}
+
+
+// ========================================
+// 创建表头
+// ========================================
+
+function makeHeader(table, headers) {
+
+    const thead = table.createTHead();
+
+    const tr = thead.insertRow();
+
+    for (const text of headers) {
+
+        const th =
+            document.createElement("th");
+
+        th.textContent = text;
+
+        tr.appendChild(th);
+    }
+}
+
+
+// ========================================
+// 参数敏感性热力图
+// ========================================
+
+function renderHeatmap(rows) {
+
+    const table = $("heat");
+
+    table.replaceChildren();
+
+    const strategies =
+        Object.keys(STRATEGIES);
+
+    makeHeader(
+
+        table,
+
+        [
+            "买点",
+            ...strategies.map(
+                key => STRATEGIES[key]
+            )
+        ]
+    );
+
+    const body = table.createTBody();
+
+    for (const profile of PROFILES) {
+
+        const tr = body.insertRow();
+
+        const firstCell = tr.insertCell();
+
+        firstCell.textContent = profile;
+
+        for (const strategy of strategies) {
+
+            const td = tr.insertCell();
+
+            td.className = "heat-cell";
+
+            const r = rows.find(row =>
+
+                row.profile === profile &&
+                row.strategy === strategy
+
+            );
+
+            if (
+                !r ||
+                !r.adequate ||
+                r.mean == null
+            ) {
+
+                td.style.background =
+                    "#475569";
+
+            } else if (r.mean > 0) {
+
+                td.style.background =
+                    "#14532d";
+
+            } else {
+
+                td.style.background =
+                    "#7f1d1d";
+            }
+
+            const mean =
+                document.createElement("div");
+
+            mean.className = "heat-mean";
+
+            mean.textContent =
+                r && r.mean != null
+
+                    ? fmt(r.mean) + "%"
+
+                    : "—";
+
+            const count =
+                document.createElement("div");
+
+            count.className = "heat-count";
+
+            count.textContent =
+                "样本 " + (r?.n ?? 0);
+
+            td.append(mean, count);
+        }
+    }
+}
+
+
+// ========================================
+// 参数稳定性统计
+// ========================================
+
+function renderDetails(rows) {
+
+    const table = $("detail");
+
+    table.replaceChildren();
+
+    makeHeader(table, [
+
+        "买点",
+        "退出策略",
+        "样本",
+        "均值%",
+        "最弱期%",
+        "时期标准差",
+        "正收益期",
+        "胜率%",
+        "PF",
+        "去最大收益%",
+        "平均MDD%",
+        "触发%"
+
+    ]);
+
+    const body = table.createTBody();
+
+    for (const profile of PROFILES) {
+
+        for (
+            const strategy
+            of Object.keys(STRATEGIES)
+        ) {
+
+            const r = rows.find(row =>
+
+                row.profile === profile &&
+                row.strategy === strategy
+
+            );
+
+            if (!r) {
+                continue;
+            }
+
+            const tr = body.insertRow();
+
+            const values = [
+
+                r.profile,
+
+                STRATEGIES[r.strategy]
+                    || r.strategy,
+
+                r.n,
+
+                fmt(r.mean),
+
+                fmt(r.worst),
+
+                fmt(r.period_std),
+
+                r.positive_periods
+                    + "/"
+                    + r.covered_periods,
+
+                fmt(r.win),
+
+                fmt(r.pf),
+
+                fmt(r.without_best),
+
+                fmt(r.mdd),
+
+                fmt(r.trigger)
+
+            ];
+
+            values.forEach((value, index) => {
+
+                const td = tr.insertCell();
+
+                td.textContent =
+                    value ?? "—";
+
+                const numericFields = {
+
+                    3: r.mean,
+                    4: r.worst,
+                    9: r.without_best
+
+                };
+
+                const number =
+                    numericFields[index];
+
+                if (typeof number === "number") {
+
+                    if (number > 0) {
+
+                        td.classList.add(
+                            "positive"
+                        );
+
+                    } else if (number < 0) {
+
+                        td.classList.add(
+                            "negative"
+                        );
+                    }
+                }
+            });
+        }
+    }
+
+    if (!rows.length) {
+
+        const tr = body.insertRow();
+
+        const td = tr.insertCell();
+
+        td.colSpan = 12;
+
+        td.textContent =
+            "当前市场环境暂无研究数据。";
+    }
+}
+
+
+// ========================================
+// 更新研究面板
+// ========================================
+
+function draw() {
+
+    const rows = filteredRows();
+
+    renderHeatmap(rows);
+
+    renderDetails(rows);
+
+    saveSelection();
+}
+
+
+// ========================================
+// 加载研究数据
+// ========================================
+
+async function loadData() {
+
+    $("refresh").disabled = true;
+
+    $("commonInfo").textContent =
+        "正在加载研究数据……";
+
+    try {
+
+        const response = await fetch(
+
+            "research_v297.json",
+
+            {
+                cache: "no-store"
+            }
+
+        );
+
+        if (!response.ok) {
+
+            throw new Error(
+
+                "HTTP " + response.status
+
+            );
+        }
+
+        const data = await response.json();
+
+        if (!Array.isArray(data.summary)) {
+
+            throw new Error(
+                "研究数据格式不正确"
+            );
+        }
+
+        researchData = data;
+
+        renderStatus();
+
+        const savedIndex = getSaved(
+
+            STORAGE_INDEX,
+
+            "all"
+
+        );
+
+        $("idx").value =
+
+            Object.prototype.hasOwnProperty.call(
+                INDEX_NAMES,
+                savedIndex
+            )
+
+            ? savedIndex
+
+            : "all";
+
+        renderEnvOptions(
+
+            getSaved(STORAGE_ENV, "all")
+
+        );
+
+        draw();
+
+    } catch (error) {
+
+        $("commonInfo").textContent =
+
+            "研究数据加载失败："
+            + error.message;
+
+        console.error(error);
+
+    } finally {
+
+        $("refresh").disabled = false;
+    }
+}
+
+
+// ========================================
+// 页面事件
+// ========================================
+
+$("idx").addEventListener(
+
+    "change",
+
+    () => {
+
+        const previousEnv = $("env").value;
+
+        renderEnvOptions(previousEnv);
+
+        draw();
+    }
+);
+
+$("env").addEventListener(
+
+    "change",
+
+    draw
+);
+
+$("refresh").addEventListener(
+
+    "click",
+
+    loadData
+);
+
+
+// 首次加载
+loadData();
+
+</script>
+
+</body>
+
+</html>
