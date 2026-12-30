@@ -4,7 +4,7 @@ import pandas as pd
 ROOT=Path(__file__).resolve().parent
 PERIODS=('baseline','middle','early')
 PROFILES=('A0','A02','A03','A04','C03','C06')
-INDICES={'000001.SH':'sh.000001','000300.SH':'sh.000300','399006.SZ':'sz.399006','880003':'880003'}
+INDICES={'000001.SH':'sh.000001','000300.SH':'sh.000300','399006.SZ':'sz.399006','000985.SH': 'sh.000985'}
 POSITIONS={1:'10d',2:'20d',4:'S1',5:'S2',13:'profit5',14:'profit10',15:'profit15',16:'ATR2'}
 
 def clean(d):
@@ -31,39 +31,55 @@ def regime(d,day,calendar):
     return trend+('/high' if r.atr>r.volref else '/low')
 
 def fetch(code,out):
-    if code=='880003':
-        p=ROOT/'data/tdx_880003.csv'
-        if p.exists():
-            try:d=pd.read_csv(p,encoding='utf-8-sig')
-            except UnicodeDecodeError:d=pd.read_csv(p,encoding='gb18030')
-        else:
-            from pytdx.hq import TdxHq_API
-            from pytdx.config.hosts import hq_hosts
-            d=None
-            for _,ip,port in hq_hosts[:4]:
-                api=TdxHq_API()
-                try:
-                    if not api.connect(ip,port,time_out=5):continue
-                    for market in (1,0):
-                        found=False
-                        for offset in range(0,api.get_security_count(market),1000):
-                            if any(str(x.get('code'))=='880003' and '\u5e73\u5747\u80a1\u4ef7' in str(x.get('name')) for x in (api.get_security_list(market,offset) or [])):found=True;break
-                        if found:
-                            bars=sum([(api.get_index_bars(9,market,'880003',i,800) or []) for i in (0,800)],[])
-                            if bars:d=pd.DataFrame(bars);break
-                    if d is not None:break
-                finally:api.disconnect()
-            if d is None:raise ValueError('880003 identity or data unavailable; upload CSV')
-    else:
-        import baostock as bs
-        if bs.login().error_code!='0':raise RuntimeError('login failed')
-        try:
-            r=bs.query_history_k_data_plus(INDICES[code],'date,open,high,low,close',start_date='2024-01-01',end_date='2026-12-25',frequency='d',adjustflag='3')
-            rows=[]
-            while r.error_code=='0' and r.next():rows.append(r.get_row_data())
-            if r.error_code!='0':raise RuntimeError(r.error_msg)
-            d=pd.DataFrame(rows,columns=r.fields)
-        finally:bs.logout()
+    def fetch(code, out):
+    import baostock as bs
+
+    lg = bs.login()
+
+    if lg.error_code != '0':
+        raise RuntimeError(
+            'BaoStock login failed: ' + lg.error_msg
+        )
+
+    try:
+        r = bs.query_history_k_data_plus(
+            INDICES[code],
+            'date,open,high,low,close',
+            start_date='2024-01-01',
+            end_date='2026-12-25',
+            frequency='d',
+            adjustflag='3'
+        )
+
+        rows = []
+
+        while r.error_code == '0' and r.next():
+            rows.append(r.get_row_data())
+
+        if r.error_code != '0':
+            raise RuntimeError(r.error_msg)
+
+        if not rows:
+            raise ValueError(
+                'No index history: ' + code
+            )
+
+        d = pd.DataFrame(
+            rows,
+            columns=r.fields
+        )
+
+        clean(d).to_csv(out, index=False)
+
+        print(
+            'INDEX SUCCESS',
+            code,
+            len(d),
+            flush=True
+        )
+
+    finally:
+        bs.logout()
     clean(d).to_csv(out,index=False)
 
 def stats(rows):
@@ -83,7 +99,7 @@ def main():
         path=cache/(code+'.csv');tmp=cache/(code+'.tmp')
         try:
             subprocess.run([sys.executable,__file__,'fetch',code,str(tmp)],timeout=150,check=True);tmp.replace(path)
-            status[code]='ok (CSV)' if code=='880003' and (ROOT/'data/tdx_880003.csv').exists() else 'ok (API)'
+            status[code] = 'ok (BaoStock)'
         except Exception as e:status[code]='cached after failure' if path.exists() else 'unavailable: '+str(e)
         frames[code]=indicators(pd.read_csv(path)) if path.exists() else None
     cal=frames['000001.SH'];calendar=cal.index if cal is not None else pd.DatetimeIndex([])
