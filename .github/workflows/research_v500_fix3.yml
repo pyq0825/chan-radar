@@ -1,0 +1,55 @@
+name: Chan Radar V5.0 Fix3 Research
+on:
+  workflow_dispatch:
+    inputs:
+      months:
+        description: Maximum missing months per index (1-36)
+        default: '8'
+        required: true
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            data/v500_fix3_cache
+            .cache_v500_fix1
+          key: v500-fix3-${{ github.run_id }}
+          restore-keys: |
+            v500-fix3-
+      - run: pip install -r requirements_v330.txt
+      - run: python -m unittest test_v500_fix3
+      - run: python -u research_v500_fix3.py
+        env:
+          FIX3_MONTH_BUDGET: ${{ inputs.months }}
+      - run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add site/research_v500_fix3.json
+          if ! git diff --cached --quiet; then git commit -m 'Update Fix3 coverage'; git pull --rebase; git push; fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: research
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
