@@ -59,7 +59,9 @@ def universe():
   while q.next():
    d,t=q.get_row_data();
    if t=='1':days.append(d)
+  if not days:raise RuntimeError('trade calendar empty: '+q.error_msg)
   day=days[-1];q=bs.query_all_stock(day=day);out=[]
+  if q.error_code!='0':raise RuntimeError('stock list: '+q.error_msg)
   while q.next():
    c,t,n=q.get_row_data()
    if t=='1' and eligible(c,n,CFG['star'],CFG['beijing']):out.append((c,n))
@@ -67,7 +69,9 @@ def universe():
   return day,out
  finally:bs.logout()
 def timed(args,seconds):
- r=subprocess.run([sys.executable,'-m','v600.main',*args],capture_output=True,text=True,timeout=seconds,check=True);return json.loads(r.stdout.splitlines()[-1])
+ r=subprocess.run([sys.executable,'-m','v600.main',*args],capture_output=True,text=True,timeout=seconds)
+ if r.returncode:raise RuntimeError(f"{args[0]} exit {r.returncode}: {r.stderr[-4000:]} | stdout: {r.stdout[-2000:]}")
+ return json.loads(r.stdout.splitlines()[-1])
 def board_worker(kind):
  import akshare as ak
  names=(ak.stock_board_industry_name_em() if kind=='industry' else ak.stock_board_concept_name_em());result=[];errors=[]
