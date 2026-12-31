@@ -51,23 +51,73 @@ def fetch_worker(code,day):
   return rows
  finally:bs.logout()
 def universe():
- import baostock as bs
- l=bs.login();
- if l.error_code!='0':raise RuntimeError(l.error_msg)
- try:
-  today=dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date();q=bs.query_trade_dates(start_date=str(today-dt.timedelta(days=15)),end_date=str(today));days=[]
-  while q.next():
-   d,t=q.get_row_data();
-   if t=='1':days.append(d)
-  if not days:raise RuntimeError('trade calendar empty: '+q.error_msg)
-  day=days[-1];q=bs.query_all_stock(day=day);out=[]
-  if q.error_code!='0':raise RuntimeError('stock list: '+q.error_msg)
-  while q.next():
-   c,t,n=q.get_row_data()
-   if t=='1' and eligible(c,n,CFG['star'],CFG['beijing']):out.append((c,n))
-  if not out:raise RuntimeError('empty universe')
-  return day,out
- finally:bs.logout()
+    import baostock as bs
+
+    lg = bs.login()
+    if lg.error_code != '0':
+        raise RuntimeError(lg.error_msg)
+
+    try:
+        now = dt.datetime.now(
+            dt.timezone(dt.timedelta(hours=8))
+        )
+        today = now.date()
+
+        if now.hour < 17:
+            today -= dt.timedelta(days=1)
+
+        q = bs.query_trade_dates(
+            start_date=str(today - dt.timedelta(days=20)),
+            end_date=str(today)
+        )
+
+        if q.error_code != '0':
+            raise RuntimeError(q.error_msg)
+
+        days = []
+
+        while q.next():
+            d, t = q.get_row_data()
+            if t == '1':
+                days.append(d)
+
+        if not days:
+            raise RuntimeError('empty trading calendar')
+
+        day = days[-1]
+        diagnostics = []
+
+        for d in reversed(days[-5:]):
+            q = bs.query_all_stock(day=d)
+            out = []
+            raw_count = 0
+
+            while q.error_code == '0' and q.next():
+                c, t, n = q.get_row_data()
+                raw_count += 1
+
+                if eligible(
+                    c, n, CFG['star'], CFG['beijing']
+                ):
+                    out.append((c, n))
+
+            diagnostics.append({
+                'date': d,
+                'raw_count': raw_count,
+                'eligible_count': len(out),
+                'error_code': q.error_code,
+                'error_msg': q.error_msg
+            })
+
+            if out and q.error_code == '0':
+                return day, out
+
+        raise RuntimeError(
+            'empty universe: ' + str(diagnostics)
+        )
+
+    finally:
+        bs.logout()
 def timed(args,seconds):
  r=subprocess.run([sys.executable,'-m','v600.main',*args],capture_output=True,text=True,timeout=seconds)
  if r.returncode:raise RuntimeError(f"{args[0]} exit {r.returncode}: {r.stderr[-4000:]} | stdout: {r.stdout[-2000:]}")
