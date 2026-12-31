@@ -1,0 +1,53 @@
+name: Chan Radar V5.1 Research
+'on':
+  workflow_dispatch:
+    inputs:
+      batch:
+        description: Stocks per run (1-10)
+        default: "10"
+        required: true
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            data/v510_cache
+          key: v510-${{ github.run_id }}
+          restore-keys: v510-
+      - run: pip install -r requirements_v330.txt
+      - run: python -m unittest test_v510
+      - run: python -u research_v510.py
+        env:
+          V510_BATCH: ${{ inputs.batch }}
+      - run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add site/research_v510.json site/research_v510.csv
+          if ! git diff --cached --quiet; then git commit -m 'Update V5.1 research'; git pull --rebase; git push; fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: research
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
