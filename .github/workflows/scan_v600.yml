@@ -1,0 +1,61 @@
+name: Chan Radar V6.0 Practical
+on:
+  schedule:
+    - cron: '30 9 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      star:
+        description: Include STAR market (config uses repository setting)
+        type: choice
+        options: [config, 'false', 'true']
+        default: config
+      beijing:
+        description: Include Beijing market (provider support required)
+        type: choice
+        options: [config, 'false', 'true']
+        default: config
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/cache@v4
+        with:
+          path: data/v600_cache
+          key: v600-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: v600-
+      - run: pip install -r requirements_v600.txt
+      - run: python -m unittest v600.test_core
+      - run: python -m v600.main
+        env:
+          V600_STAR: ${{ inputs.star }}
+          V600_BEIJING: ${{ inputs.beijing }}
+      - run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add site/v600/results.json
+          if ! git diff --cached --quiet; then git commit -m 'V6 daily results'; git pull --rebase; git push; fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: scan
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
